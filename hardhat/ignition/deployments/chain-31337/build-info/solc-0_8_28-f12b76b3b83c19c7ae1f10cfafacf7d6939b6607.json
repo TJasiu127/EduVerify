@@ -1,0 +1,40 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_28-f12b76b3b83c19c7ae1f10cfafacf7d6939b6607",
+  "solcVersion": "0.8.28",
+  "solcLongVersion": "0.8.28+commit.7893614a",
+  "compilerType": "solc",
+  "userSourceNameMap": {
+    "contracts/Counter.sol": "project/contracts/Counter.sol",
+    "contracts/EduVerifyChain.sol": "project/contracts/EduVerifyChain.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "cancun",
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode",
+            "evm.deployedBytecode",
+            "evm.methodIdentifiers",
+            "metadata"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/Counter.sol": {
+        "content": "// SPDX-License-Identifier: UNLICENSED\npragma solidity ^0.8.28;\n\ncontract Counter {\n  uint public x;\n\n  event Increment(uint by);\n\n  function inc() public {\n    x++;\n    emit Increment(1);\n  }\n\n  function incBy(uint by) public {\n    require(by > 0, \"incBy: increment should be positive\");\n    x += by;\n    emit Increment(by);\n  }\n}\n"
+      },
+      "project/contracts/EduVerifyChain.sol": {
+        "content": "// SPDX-License-Identifier: MIT\r\npragma solidity ^0.8.20;\r\n\r\ncontract EduVerifyChain {\r\n    address public owner;\r\n\r\n    constructor() {\r\n        owner = msg.sender;\r\n    }\r\n\r\n    modifier onlyOwner() {\r\n        require(msg.sender == owner, \"Only owner allowed\");\r\n        _;\r\n    }\r\n\r\n    uint256 public issueFee = 0.01 ether;\r\n    uint256 public verifyFee = 0.005 ether;\r\n\r\n    enum CertificateStatus {\r\n        Valid,\r\n        Revoked\r\n    }\r\n\r\n    struct Certificate {\r\n        string certificateId;\r\n        string certificateHash;\r\n        string studentName;\r\n        string studentId;\r\n        string courseName;\r\n        string institutionName;\r\n        uint256 issueDate;\r\n        address issuer;\r\n        CertificateStatus status;\r\n        bool exists;\r\n    }\r\n\r\n    mapping(string => Certificate) private certificates;\r\n\r\n    event CertificateIssued(string certificateId, uint256 timestamp);\r\n    event CertificateRevoked(string certificateId, uint256 timestamp);\r\n    event CertificateVerified(string certificateId, bool isValid, string message);\r\n    event PaymentReceived(address from, uint256 amount);\r\n\r\n    function issueCertificate(\r\n        string memory _certificateId,\r\n        string memory _certificateHash,\r\n        string memory _studentName,\r\n        string memory _studentId,\r\n        string memory _courseName,\r\n        string memory _institutionName\r\n    ) public payable onlyOwner {\r\n        require(msg.value >= issueFee, \"Not enough ETH\");\r\n        require(!certificates[_certificateId].exists, \"Certificate already exists\");\r\n\r\n        certificates[_certificateId] = Certificate({\r\n            certificateId: _certificateId,\r\n            certificateHash: _certificateHash,\r\n            studentName: _studentName,\r\n            studentId: _studentId,\r\n            courseName: _courseName,\r\n            institutionName: _institutionName,\r\n            issueDate: block.timestamp,\r\n            issuer: msg.sender,\r\n            status: CertificateStatus.Valid,\r\n            exists: true\r\n        });\r\n\r\n        emit PaymentReceived(msg.sender, msg.value);\r\n        emit CertificateIssued(_certificateId, block.timestamp);\r\n    }\r\n\r\n    function verifyCertificate(\r\n        string memory _certificateId,\r\n        string memory _certificateHash\r\n    ) public payable returns (bool, string memory) {\r\n        require(msg.value >= verifyFee, \"Verification requires ETH\");\r\n        require(certificates[_certificateId].exists, \"Certificate not found\");\r\n\r\n        Certificate memory cert = certificates[_certificateId];\r\n\r\n        if (cert.status == CertificateStatus.Revoked) {\r\n            emit PaymentReceived(msg.sender, msg.value);\r\n            emit CertificateVerified(_certificateId, false, \"Certificate revoked\");\r\n            return (false, \"Certificate revoked\");\r\n        }\r\n\r\n        if (\r\n            keccak256(abi.encodePacked(cert.certificateHash)) !=\r\n            keccak256(abi.encodePacked(_certificateHash))\r\n        ) {\r\n            emit PaymentReceived(msg.sender, msg.value);\r\n            emit CertificateVerified(_certificateId, false, \"Hash mismatch\");\r\n            return (false, \"Hash mismatch\");\r\n        }\r\n\r\n        emit PaymentReceived(msg.sender, msg.value);\r\n        emit CertificateVerified(_certificateId, true, \"Certificate is valid\");\r\n        return (true, \"Certificate is valid\");\r\n    }\r\n\r\n    function revokeCertificate(string memory _certificateId) public onlyOwner {\r\n        require(certificates[_certificateId].exists, \"Certificate not found\");\r\n        require(certificates[_certificateId].status == CertificateStatus.Valid, \"Already revoked\");\r\n\r\n        certificates[_certificateId].status = CertificateStatus.Revoked;\r\n\r\n        emit CertificateRevoked(_certificateId, block.timestamp);\r\n    }\r\n\r\n    function getCertificate(\r\n        string memory _certificateId\r\n    )\r\n        public\r\n        view\r\n        returns (\r\n            string memory,\r\n            string memory,\r\n            string memory,\r\n            string memory,\r\n            string memory,\r\n            string memory,\r\n            uint256,\r\n            address,\r\n            string memory\r\n        )\r\n    {\r\n        require(certificates[_certificateId].exists, \"Certificate not found\");\r\n\r\n        Certificate memory cert = certificates[_certificateId];\r\n        string memory status = cert.status == CertificateStatus.Valid ? \"Valid\" : \"Revoked\";\r\n\r\n        return (\r\n            cert.certificateId,\r\n            cert.certificateHash,\r\n            cert.studentName,\r\n            cert.studentId,\r\n            cert.courseName,\r\n            cert.institutionName,\r\n            cert.issueDate,\r\n            cert.issuer,\r\n            status\r\n        );\r\n    }\r\n\r\n    function withdraw() public onlyOwner {\r\n        payable(owner).transfer(address(this).balance);\r\n    }\r\n\r\n    function setIssueFee(uint256 _newFee) public onlyOwner {\r\n        issueFee = _newFee;\r\n    }\r\n\r\n    function setVerifyFee(uint256 _newFee) public onlyOwner {\r\n        verifyFee = _newFee;\r\n    }\r\n\r\n    function getBalance() public view returns (uint256) {\r\n        return address(this).balance;\r\n    }\r\n}"
+      }
+    }
+  }
+}
